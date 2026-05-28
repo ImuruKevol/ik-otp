@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">IK OTP</title>
+  <desc id="desc">Secure one-time password app icon</desc>
+  <defs>
+    <linearGradient id="bg" x1="72" y1="40" x2="456" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#11a08f"/>
+      <stop offset="0.52" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#164e63"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="158" y1="112" x2="354" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dffaf5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="390" cy="122" r="86" fill="#5eead4" opacity="0.18"/>
+  <circle cx="102" cy="404" r="116" fill="#052e2b" opacity="0.16"/>
+  <path d="M256 91 378 146v92c0 91-49 151-122 185-73-34-122-94-122-185v-92L256 91Z" fill="#073c3a" opacity="0.22"/>
+  <path d="M256 78 380 134v92c0 94-50 156-124 191-74-35-124-97-124-191v-92L256 78Z" fill="url(#panel)"/>
+  <path d="M256 116 342 154v69c0 68-34 111-86 138-52-27-86-70-86-138v-69l86-38Z" fill="#0f766e"/>
+  <path d="M205 211h102" stroke="#dffaf5" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="207" cy="278" r="20" fill="#dffaf5"/>
+  <circle cx="256" cy="278" r="20" fill="#dffaf5"/>
+  <circle cx="305" cy="278" r="20" fill="#dffaf5"/>
+  <path d="M332 177a93 93 0 0 1 15 100" fill="none" stroke="#ff6b4a" stroke-width="28" stroke-linecap="round"/>
+  <path d="M256 174v41" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+</svg>

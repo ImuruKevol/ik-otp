@@ -1,0 +1,147 @@
+main(class="min-h-dvh bg-[#f7f8f8] text-zinc-950")
+    div(class="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-[#f7f8f8]")
+        header(class="sticky top-0 z-20 border-b border-zinc-200 bg-white/95 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur")
+            div(class="flex items-center justify-between gap-3")
+                div(class="flex min-w-0 items-center gap-3")
+                    img(src="/assets/brand/otp-icon.svg", alt="", aria-hidden="true", class="size-10 shrink-0 rounded-xl shadow-sm")
+                    div(class="min-w-0")
+                        p(class="text-[11px] font-semibold uppercase text-teal-700") Local OTP
+                        h1(class="mt-0.5 text-xl font-semibold text-zinc-950") IK OTP
+                div(class="flex shrink-0 items-center gap-2")
+                    button(type="button", title="QR 스캔", aria-label="QR 스캔", class="flex size-10 items-center justify-center rounded-lg border border-teal-700 bg-teal-700 text-white shadow-sm active:scale-95", (click)="openScanner()")
+                        i(class="fa-solid fa-camera text-[15px]")
+                    button(type="button", title="직접 추가", aria-label="직접 추가", class="flex size-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm active:scale-95", (click)="openManual()")
+                        i(class="fa-solid fa-plus text-[15px]")
+
+        div(*ngIf="installGuide() !== 'none'", class="mx-4 mt-3 rounded-lg border border-teal-100 bg-white px-3 py-3 text-zinc-900 shadow-sm")
+            div(class="flex items-start gap-2.5")
+                i(class="fa-solid fa-mobile-screen-button mt-0.5 text-[15px] text-teal-700")
+                div(class="min-w-0 flex-1")
+                    p(class="text-[13px] font-semibold leading-5") {{installGuideTitle()}}
+                    ol(class="mt-1.5 space-y-1 text-[12px] leading-5 text-zinc-600")
+                        li(*ngFor="let step of installGuideSteps(); let stepIndex = index", class="flex gap-1.5")
+                            span(class="mt-[0.125rem] flex size-4 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[10px] font-semibold text-teal-700") {{stepIndex + 1}}
+                            span(class="min-w-0") {{step}}
+                    p(*ngIf="installGuideNote()", class="mt-2 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-5 text-amber-800") {{installGuideNote()}}
+                div(class="flex shrink-0 items-center gap-1")
+                    button(*ngIf="showChromeInstallAction()", type="button", title="Chrome에서 열기", aria-label="Chrome에서 열기", class="flex size-8 items-center justify-center rounded-lg bg-teal-700 text-white active:scale-95", (click)="openInChrome()")
+                        i(class="fa-solid fa-arrow-up-right-from-square text-[12px]")
+                    button(type="button", title="닫기", aria-label="닫기", class="flex size-8 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="dismissInstallGuide()")
+                        i(class="fa-solid fa-xmark text-[14px]")
+
+        section(class="flex-1 overflow-y-auto px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4")
+            ng-container(*ngIf="accounts().length > 0; else emptyState")
+                div(class="space-y-3")
+                    article(*ngFor="let account of accounts()", class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm")
+                        div(class="flex items-start justify-between gap-3")
+                            div(class="min-w-0")
+                                p(class="truncate text-[12px] font-medium text-teal-700") {{displayIssuer(account)}}
+                                h2(class="mt-0.5 truncate text-[15px] font-semibold text-zinc-950") {{displayLabel(account)}}
+                            div(class="flex shrink-0 items-center gap-1")
+                                button(type="button", title="수정", aria-label="수정", class="flex size-8 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="openEdit(account)")
+                                    i(class="fa-solid fa-pen text-[12px]")
+                                button(type="button", title="삭제", aria-label="삭제", class="flex size-8 items-center justify-center rounded-lg text-red-500 active:bg-red-50", (click)="removeAccount(account.id)")
+                                    i(class="fa-solid fa-trash text-[12px]")
+
+                        div(class="mt-5 flex items-end justify-between gap-3")
+                            p(class="flex items-center font-mono text-[2.25rem] font-semibold leading-none text-zinc-950 tabular-nums", role="text", [attr.aria-label]="codeFor(account)")
+                                span {{codeHead(account)}}
+                                span(aria-hidden="true", class="mx-2.5 size-1.5 rounded-full bg-zinc-300")
+                                span {{codeTail(account)}}
+                            div(class="shrink-0 text-right")
+                                p(class="text-[11px] text-zinc-500") {{algorithmLabel(account)}} · {{account.digits}}자리
+                                p(class="mt-1 text-[22px] font-semibold leading-none text-teal-700 tabular-nums") {{secondsLeft(account)}}
+
+                        div(class="mt-4 h-1.5 overflow-hidden rounded-full bg-zinc-100")
+                            div(class="h-full rounded-full bg-teal-600 transition-all duration-300", [style.width.%]="progressPercent(account)")
+                        div(class="mt-2 flex items-center justify-between text-[11px] text-zinc-500")
+                            span Secret local
+                            span {{periodLabel(account)}}
+
+            ng-template('#emptyState'='')
+                div(class="flex min-h-[58vh] flex-col items-center justify-center text-center")
+                    div(class="flex size-14 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm")
+                        img(src="/assets/brand/otp-icon.svg", alt="", aria-hidden="true", class="h-full w-full rounded-xl")
+                    h2(class="mt-4 text-[17px] font-semibold text-zinc-950") 등록된 OTP가 없습니다
+                    div(class="mt-5 grid w-full grid-cols-[1.35fr_1fr] gap-2")
+                        button(type="button", class="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-teal-700 bg-teal-700 px-3 text-[14px] font-semibold text-white shadow-sm active:scale-[0.99]", (click)="openScanner()")
+                            i(class="fa-solid fa-camera text-[13px]")
+                            span QR 스캔
+                        button(type="button", class="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-[14px] font-semibold text-zinc-800 shadow-sm active:scale-[0.99]", (click)="openManual()")
+                            i(class="fa-solid fa-plus text-[13px]")
+                            span 직접 추가
+
+        button(type="button", [attr.title]="cacheRefreshActionLabel()", [attr.aria-label]="cacheRefreshActionLabel()", [disabled]="refreshingCache()", class="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-12 items-center justify-center rounded-lg border border-teal-700 bg-teal-700 text-white shadow-lg shadow-teal-950/20 active:scale-95 disabled:opacity-70", (click)="refreshCachedApp()")
+            i(class="fa-solid fa-arrows-rotate text-[16px]", [ngClass]="refreshingCache() ? 'fa-spin' : ''")
+
+ng-container(*ngIf="sheet() !== 'none'")
+    div(class="otp-backdrop fixed inset-0 z-40 bg-zinc-950/45", [ngClass]="sheetClosing() ? 'otp-backdrop-out' : 'otp-backdrop-in'", (click)="closeSheet()")
+    section(class="otp-sheet fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[92dvh] w-full max-w-[430px] overflow-hidden rounded-t-2xl bg-white shadow-2xl", [ngClass]="sheetClosing() ? 'otp-sheet-out' : 'otp-sheet-in'")
+        header(class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3")
+            h2(class="text-[16px] font-semibold text-zinc-950") {{sheet() === 'scan' ? 'QR 스캔' : (sheet() === 'edit' ? 'OTP 수정' : 'OTP 추가')}}
+            div(class="flex items-center gap-1")
+                button(*ngIf="sheet() === 'edit'", type="button", title="등록 QR 코드", aria-label="등록 QR 코드", class="flex size-9 items-center justify-center rounded-lg border active:scale-95", [ngClass]="qrCodeOpen() ? 'border-teal-700 bg-teal-50 text-teal-700' : 'border-zinc-200 bg-white text-zinc-600'", (click)="toggleQrCode()")
+                    i(class="fa-solid fa-qrcode text-[14px]")
+                button(type="button", title="닫기", aria-label="닫기", class="flex size-9 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="closeSheet()")
+                    i(class="fa-solid fa-xmark text-lg")
+
+        div(*ngIf="sheet() === 'scan'", class="space-y-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4")
+            div(class="relative aspect-square overflow-hidden rounded-lg bg-zinc-950")
+                video('#scanVideo'='', autoplay='', muted='', playsinline='', class="h-full w-full object-cover")
+                div(*ngIf="!cameraActive()", class="absolute inset-0 flex items-center justify-center bg-zinc-950 text-white")
+                    i(class="fa-solid fa-camera text-2xl")
+                div(class="pointer-events-none absolute inset-8 rounded-lg border-2 border-white/80")
+            p(class="min-h-5 text-center text-[13px] font-medium", [ngClass]="cameraActive() ? 'text-teal-700' : 'text-zinc-500'") {{cameraStatus()}}
+            div(class="grid grid-cols-2 gap-2")
+                button(type="button", class="h-11 rounded-lg border border-teal-700 bg-teal-700 text-[14px] font-semibold text-white", (click)="startScanner()") 카메라
+                button(type="button", class="h-11 rounded-lg border border-zinc-200 bg-white text-[14px] font-semibold text-zinc-800", (click)="openManual()") 직접 추가
+
+        div(*ngIf="sheet() === 'manual' || sheet() === 'edit'", class="max-h-[calc(92dvh-58px)] overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4")
+            div(class="space-y-4")
+                div(class="space-y-2", *ngIf="sheet() === 'manual'")
+                    span(class="text-[12px] font-semibold text-zinc-700") OTP URI
+                    textarea(rows="3", autocapitalize="none", spellcheck="false", [(ngModel)]="form.uri", placeholder="otpauth://totp/Example:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example&period=30&digits=6&algorithm=SHA1", class="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-[12px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15")
+                    button(type="button", class="h-10 w-full rounded-lg border border-zinc-200 bg-white text-[13px] font-semibold text-zinc-800", (click)="applyUri()") URI 적용
+
+                div(*ngIf="sheet() === 'edit' && qrCodeOpen()", class="rounded-lg border border-zinc-200 bg-zinc-50 p-3")
+                    div(class="flex items-start justify-between gap-3")
+                        div(class="min-w-0 pt-1")
+                            p(class="text-[13px] font-semibold text-zinc-950") 등록 QR 코드
+                            p(class="mt-1 text-[12px] leading-5 text-zinc-500") {{form.issuer || 'OTP'}} · {{form.digits}}자리 · {{form.period}}s
+                        img(*ngIf="qrCodeDataUrl()", [src]="qrCodeDataUrl()", alt="OTP QR 코드", class="size-32 shrink-0 rounded-lg border border-zinc-200 bg-white p-2")
+
+                div(class="grid grid-cols-1 gap-3")
+                    label(class="block")
+                        span(class="text-[12px] font-semibold text-zinc-700") 발급자
+                        input(type="text", autocomplete="off", [(ngModel)]="form.issuer", class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15", (input)="hideQrCode()")
+                    label(class="block")
+                        span(class="text-[12px] font-semibold text-zinc-700") 계정
+                        input(type="text", autocomplete="off", [(ngModel)]="form.label", class="mt-1 h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15", (input)="hideQrCode()")
+                    label(class="block")
+                        span(class="text-[12px] font-semibold text-zinc-700") Secret
+                        div(class="mt-1 flex items-center gap-2")
+                            input(type="text", autocomplete="off", autocapitalize="none", spellcheck="false", [(ngModel)]="form.secret", class="h-11 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 font-mono text-[15px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15", (input)="hideQrCode()")
+                            button(*ngIf="sheet() === 'edit'", type="button", title="Secret 복사", aria-label="Secret 복사", class="flex size-11 shrink-0 items-center justify-center rounded-lg border active:bg-zinc-100", [ngClass]="secretCopied() ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-zinc-200 bg-white text-zinc-600'", (click)="copySecret()")
+                                i(class="fa-solid", [ngClass]="secretCopied() ? 'fa-check' : 'fa-copy'")
+
+                div(class="space-y-2")
+                    span(class="text-[12px] font-semibold text-zinc-700") 자릿수
+                    div(class="grid grid-cols-2 gap-2")
+                        button(*ngFor="let value of digitOptions", type="button", class="h-10 rounded-lg border text-[14px] font-semibold", [ngClass]="form.digits === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setDigits(value)") {{value}}
+
+                div(class="space-y-2")
+                    span(class="text-[12px] font-semibold text-zinc-700") 갱신 주기
+                    input(type="number", min="30", max="300", inputmode="numeric", [(ngModel)]="form.period", class="h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15", (input)="hideQrCode()")
+                    div(class="grid grid-cols-5 gap-1.5")
+                        button(*ngFor="let value of periodOptions", type="button", class="h-9 rounded-lg border text-[12px] font-semibold", [ngClass]="form.period === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setPeriod(value)") {{value}}
+
+                div(class="space-y-2")
+                    span(class="text-[12px] font-semibold text-zinc-700") 해시 알고리즘
+                    div(class="grid grid-cols-3 gap-2")
+                        button(*ngFor="let value of algorithmOptions", type="button", class="h-10 rounded-lg border text-[13px] font-semibold", [ngClass]="form.algorithm === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setAlgorithm(value)") {{value}}
+
+                p(*ngIf="formError()", class="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700") {{formError()}}
+
+                div(class="grid grid-cols-2 gap-2 pt-1")
+                    button(type="button", class="h-11 rounded-lg border border-zinc-200 bg-white text-[14px] font-semibold text-zinc-700", (click)="closeSheet()") 취소
+                    button(type="button", class="h-11 rounded-lg bg-zinc-950 text-[14px] font-semibold text-white disabled:opacity-40", [disabled]="!form.secret || (!form.issuer && !form.label)", (click)="saveForm()") 저장

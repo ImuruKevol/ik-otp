@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" role="img" aria-labelledby="title desc">
+  <title id="title">IK OTP</title>
+  <desc id="desc">IK OTP logo for dark backgrounds</desc>
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="152" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset="0.55" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#164e63"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <rect x="12" y="18" width="144" height="144" rx="34" fill="url(#bg)"/>
+    <path d="M84 43 122 60v30c0 29-15 48-38 59-23-11-38-30-38-59V60l38-17Z" fill="#ecfdf9"/>
+    <path d="M84 55 112 68v23c0 22-11 36-28 45-17-9-28-23-28-45V68l28-13Z" fill="#0f766e"/>
+    <path d="M68 89h32" stroke="#dffaf5" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="68" cy="111" r="7" fill="#dffaf5"/>
+    <circle cx="84" cy="111" r="7" fill="#dffaf5"/>
+    <circle cx="100" cy="111" r="7" fill="#dffaf5"/>
+    <path d="M108 75a33 33 0 0 1 5 36" fill="none" stroke="#ff6b4a" stroke-width="10" stroke-linecap="round"/>
+  </g>
+  <text x="190" y="78" font-family="SUIT, Inter, Arial, sans-serif" font-size="48" font-weight="800" letter-spacing="0" fill="#ffffff">IK</text>
+  <text x="190" y="129" font-family="SUIT, Inter, Arial, sans-serif" font-size="46" font-weight="800" letter-spacing="0" fill="#99f6e4">OTP</text>
+  <path d="M266 119h44" stroke="#ff6b4a" stroke-width="8" stroke-linecap="round"/>
+</svg>
