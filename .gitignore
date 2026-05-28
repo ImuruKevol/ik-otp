@@ -2,7 +2,7 @@ node_modules/
 .vscode/
 /cache/
 /bundle/
-/config/
+#/config/
 /build/
 /test/
 package-lock.json
