@@ -30,3 +30,6 @@
 | 2026-05-28 | 013 | README에 추가 개발 내용과 WIZ/AI 개발 표기 반영 | [상세](devlog/2026-05-28/013-readme-wiz-ai-updates.md) |
 | 2026-05-28 | 015 | README에 PWA 캐시 새로고침 버튼 변경 반영 | [상세](devlog/2026-05-28/015-readme-pwa-cache-refresh.md) |
 | 2026-05-28 | 016 | README 영어 버전 추가 | [상세](devlog/2026-05-28/016-readme-english-version.md) |
+| 2026-06-10 | 001 | KeyCloud HMAC V3 OTP 선택 및 오프라인 JS 생성 로직 추가 | [상세](devlog/2026-06-10/001-keycloud-hmac-v3-otp.md) |
+| 2026-06-10 | 002 | 8자리 KeyCloud OTP 카드 메타 영역 overflow 수정 | [상세](devlog/2026-06-10/002-keycloud-8digit-card-overflow.md) |
+| 2026-07-06 | 001 | OTP 카드 순서 변경, 로딩 표시, 새로고침 위치 개선 | [상세](devlog/2026-07-06/001-otp-card-reorder-loading-refresh.md) |

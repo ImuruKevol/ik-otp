@@ -52,11 +52,6 @@
                                 "glob": "**/*",
                                 "input": "node_modules/monaco-editor/min/vs",
                                 "output": "/lib/vs"
-                            },
-                            {
-                                "glob": "**/*",
-                                "input": "node_modules/monaco-editor/min-maps/vs",
-                                "output": "/min-maps/vs"
                             }
                         ],
                         "styles": [
@@ -77,14 +72,32 @@
                     "configurations": {
                         "production": {
                             "outputHashing": "all",
+                            "optimization": {
+                                "scripts": true,
+                                "styles": {
+                                    "minify": true,
+                                    "inlineCritical": true
+                                },
+                                "fonts": true
+                            },
+                            "sourceMap": false,
+                            "namedChunks": false,
+                            "extractLicenses": true,
                             "aot": true
                         },
                         "development": {
                             "buildOptimizer": false,
-                            "optimization": false,
-                            "extractLicenses": false,
-                            "sourceMap": true,
-                            "namedChunks": true,
+                            "optimization": {
+                                "scripts": true,
+                                "styles": {
+                                    "minify": true,
+                                    "inlineCritical": true
+                                },
+                                "fonts": true
+                            },
+                            "extractLicenses": true,
+                            "sourceMap": false,
+                            "namedChunks": false,
                             "aot": true
                         }
                     },

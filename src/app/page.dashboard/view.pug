@@ -8,6 +8,8 @@ main(class="min-h-dvh bg-[#f7f8f8] text-zinc-950")
                         p(class="text-[11px] font-semibold uppercase text-teal-700") Local OTP
                         h1(class="mt-0.5 text-xl font-semibold text-zinc-950") IK OTP
                 div(class="flex shrink-0 items-center gap-2")
+                    button(type="button", [attr.title]="cacheRefreshActionLabel()", [attr.aria-label]="cacheRefreshActionLabel()", [disabled]="refreshingCache()", class="flex size-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm active:scale-95 disabled:opacity-70", (click)="refreshCachedApp()")
+                        i(class="fa-solid fa-arrows-rotate text-[15px]", [ngClass]="refreshingCache() ? 'fa-spin' : ''")
                     button(type="button", title="QR 스캔", aria-label="QR 스캔", class="flex size-10 items-center justify-center rounded-lg border border-teal-700 bg-teal-700 text-white shadow-sm active:scale-95", (click)="openScanner()")
                         i(class="fa-solid fa-camera text-[15px]")
                     button(type="button", title="직접 추가", aria-label="직접 추가", class="flex size-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm active:scale-95", (click)="openManual()")
@@ -29,34 +31,35 @@ main(class="min-h-dvh bg-[#f7f8f8] text-zinc-950")
                     button(type="button", title="닫기", aria-label="닫기", class="flex size-8 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="dismissInstallGuide()")
                         i(class="fa-solid fa-xmark text-[14px]")
 
-        section(class="flex-1 overflow-y-auto px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4")
-            ng-container(*ngIf="accounts().length > 0; else emptyState")
-                div(class="space-y-3")
-                    article(*ngFor="let account of accounts()", class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm")
-                        div(class="flex items-start justify-between gap-3")
-                            div(class="min-w-0")
-                                p(class="truncate text-[12px] font-medium text-teal-700") {{displayIssuer(account)}}
-                                h2(class="mt-0.5 truncate text-[15px] font-semibold text-zinc-950") {{displayLabel(account)}}
-                            div(class="flex shrink-0 items-center gap-1")
-                                button(type="button", title="수정", aria-label="수정", class="flex size-8 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="openEdit(account)")
-                                    i(class="fa-solid fa-pen text-[12px]")
-                                button(type="button", title="삭제", aria-label="삭제", class="flex size-8 items-center justify-center rounded-lg text-red-500 active:bg-red-50", (click)="removeAccount(account.id)")
-                                    i(class="fa-solid fa-trash text-[12px]")
+        section(class="flex-1 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4")
+            ng-container(*ngIf="!accountsLoading(); else loadingState")
+                ng-container(*ngIf="accounts().length > 0; else emptyState")
+                    div(class="space-y-3")
+                        article(*ngFor="let account of accounts(); trackBy: accountTrackBy", [attr.data-account-id]="account.id", [ngClass]="accountCardClass(account)", class="otp-card overflow-hidden rounded-lg border border-zinc-200 bg-white p-4 shadow-sm", (pointerdown)="onAccountPointerDown(account, $event)")
+                            div(class="flex items-start justify-between gap-3")
+                                div(class="min-w-0")
+                                    p(class="truncate text-[12px] font-medium text-teal-700") {{displayIssuer(account)}}
+                                    h2(class="mt-0.5 truncate text-[15px] font-semibold text-zinc-950") {{displayLabel(account)}}
+                                div(class="flex shrink-0 items-center gap-1")
+                                    button(type="button", title="수정", aria-label="수정", class="flex size-8 items-center justify-center rounded-lg text-zinc-500 active:bg-zinc-100", (click)="openEdit(account)")
+                                        i(class="fa-solid fa-pen text-[12px]")
+                                    button(type="button", title="삭제", aria-label="삭제", class="flex size-8 items-center justify-center rounded-lg text-red-500 active:bg-red-50", (click)="removeAccount(account.id)")
+                                        i(class="fa-solid fa-trash text-[12px]")
 
-                        div(class="mt-5 flex items-end justify-between gap-3")
-                            p(class="flex items-center font-mono text-[2.25rem] font-semibold leading-none text-zinc-950 tabular-nums", role="text", [attr.aria-label]="codeFor(account)")
-                                span {{codeHead(account)}}
-                                span(aria-hidden="true", class="mx-2.5 size-1.5 rounded-full bg-zinc-300")
-                                span {{codeTail(account)}}
-                            div(class="shrink-0 text-right")
-                                p(class="text-[11px] text-zinc-500") {{algorithmLabel(account)}} · {{account.digits}}자리
-                                p(class="mt-1 text-[22px] font-semibold leading-none text-teal-700 tabular-nums") {{secondsLeft(account)}}
+                            div(class="mt-3 grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-2")
+                                p(class="flex min-w-0 items-center font-mono text-[2rem] font-semibold leading-none text-zinc-950 tabular-nums", role="text", [attr.aria-label]="codeFor(account)")
+                                    span {{codeHead(account)}}
+                                    span(aria-hidden="true", class="mx-2 size-1.5 shrink-0 rounded-full bg-zinc-300")
+                                    span {{codeTail(account)}}
+                                div(class="min-w-0 text-right")
+                                    p(class="truncate text-[10px] leading-4 text-zinc-500", [attr.title]="algorithmLabel(account) + ' · ' + account.digits + '자리'") {{algorithmLabel(account)}} · {{account.digits}}자리
+                                    p(class="mt-1 text-[21px] font-semibold leading-none text-teal-700 tabular-nums") {{secondsLeft(account)}}
 
-                        div(class="mt-4 h-1.5 overflow-hidden rounded-full bg-zinc-100")
-                            div(class="h-full rounded-full bg-teal-600 transition-all duration-300", [style.width.%]="progressPercent(account)")
-                        div(class="mt-2 flex items-center justify-between text-[11px] text-zinc-500")
-                            span Secret local
-                            span {{periodLabel(account)}}
+                            div(class="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-100")
+                                div(class="h-full rounded-full bg-teal-600 transition-all duration-300", [style.width.%]="progressPercent(account)")
+                            div(class="mt-2 flex items-center justify-between text-[11px] text-zinc-500")
+                                span Secret local
+                                span {{periodLabel(account)}}
 
             ng-template('#emptyState'='')
                 div(class="flex min-h-[58vh] flex-col items-center justify-center text-center")
@@ -71,8 +74,10 @@ main(class="min-h-dvh bg-[#f7f8f8] text-zinc-950")
                             i(class="fa-solid fa-plus text-[13px]")
                             span 직접 추가
 
-        button(type="button", [attr.title]="cacheRefreshActionLabel()", [attr.aria-label]="cacheRefreshActionLabel()", [disabled]="refreshingCache()", class="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-12 items-center justify-center rounded-lg border border-teal-700 bg-teal-700 text-white shadow-lg shadow-teal-950/20 active:scale-95 disabled:opacity-70", (click)="refreshCachedApp()")
-            i(class="fa-solid fa-arrows-rotate text-[16px]", [ngClass]="refreshingCache() ? 'fa-spin' : ''")
+            ng-template('#loadingState'='')
+                div(class="flex min-h-[58vh] items-center justify-center")
+                    div(class="flex size-14 items-center justify-center rounded-2xl bg-white shadow-sm")
+                        i(class="fa-solid fa-spinner fa-spin text-[20px] text-teal-700")
 
 ng-container(*ngIf="sheet() !== 'none'")
     div(class="otp-backdrop fixed inset-0 z-40 bg-zinc-950/45", [ngClass]="sheetClosing() ? 'otp-backdrop-out' : 'otp-backdrop-in'", (click)="closeSheet()")
@@ -100,14 +105,14 @@ ng-container(*ngIf="sheet() !== 'none'")
             div(class="space-y-4")
                 div(class="space-y-2", *ngIf="sheet() === 'manual'")
                     span(class="text-[12px] font-semibold text-zinc-700") OTP URI
-                    textarea(rows="3", autocapitalize="none", spellcheck="false", [(ngModel)]="form.uri", placeholder="otpauth://totp/Example:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example&period=30&digits=6&algorithm=SHA1", class="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-[12px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15")
+                    textarea(rows="3", autocapitalize="none", spellcheck="false", [(ngModel)]="form.uri", placeholder="keycloud-otp://totp/KeyCloud:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=KeyCloud&period=30&digits=6&algorithm=SHA512&hmac=KEYCLOUD-HMAC-V3&mode=keycloud", class="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-[12px] text-zinc-950 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15")
                     button(type="button", class="h-10 w-full rounded-lg border border-zinc-200 bg-white text-[13px] font-semibold text-zinc-800", (click)="applyUri()") URI 적용
 
                 div(*ngIf="sheet() === 'edit' && qrCodeOpen()", class="rounded-lg border border-zinc-200 bg-zinc-50 p-3")
                     div(class="flex items-start justify-between gap-3")
                         div(class="min-w-0 pt-1")
                             p(class="text-[13px] font-semibold text-zinc-950") 등록 QR 코드
-                            p(class="mt-1 text-[12px] leading-5 text-zinc-500") {{form.issuer || 'OTP'}} · {{form.digits}}자리 · {{form.period}}s
+                            p(class="mt-1 text-[12px] leading-5 text-zinc-500") {{hmacModeLabel(form.hmacMode)}} · {{form.digits}}자리 · {{form.period}}s
                         img(*ngIf="qrCodeDataUrl()", [src]="qrCodeDataUrl()", alt="OTP QR 코드", class="size-32 shrink-0 rounded-lg border border-zinc-200 bg-white p-2")
 
                 div(class="grid grid-cols-1 gap-3")
@@ -136,9 +141,14 @@ ng-container(*ngIf="sheet() !== 'none'")
                         button(*ngFor="let value of periodOptions", type="button", class="h-9 rounded-lg border text-[12px] font-semibold", [ngClass]="form.period === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setPeriod(value)") {{value}}
 
                 div(class="space-y-2")
+                    span(class="text-[12px] font-semibold text-zinc-700") HMAC 방식
+                    div(class="grid grid-cols-2 gap-2")
+                        button(*ngFor="let value of hmacModeOptions", type="button", class="h-10 rounded-lg border text-[13px] font-semibold", [ngClass]="form.hmacMode === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setHmacMode(value)") {{hmacModeLabel(value)}}
+
+                div(class="space-y-2")
                     span(class="text-[12px] font-semibold text-zinc-700") 해시 알고리즘
                     div(class="grid grid-cols-3 gap-2")
-                        button(*ngFor="let value of algorithmOptions", type="button", class="h-10 rounded-lg border text-[13px] font-semibold", [ngClass]="form.algorithm === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setAlgorithm(value)") {{value}}
+                        button(*ngFor="let value of algorithmOptions", type="button", [disabled]="form.hmacMode === 'keycloud'", class="h-10 rounded-lg border text-[13px] font-semibold disabled:opacity-50", [ngClass]="form.algorithm === value ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-zinc-200 bg-white text-zinc-700'", (click)="setAlgorithm(value)") {{value}}
 
                 p(*ngIf="formError()", class="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700") {{formError()}}
 

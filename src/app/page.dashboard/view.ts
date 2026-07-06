@@ -4,8 +4,15 @@ import jsQR from 'jsqr';
 import * as QRCode from 'qrcode';
 
 type OtpAlgorithm = 'SHA1' | 'SHA256' | 'SHA512';
+type OtpHmacMode = 'standard' | 'keycloud';
 type SheetMode = 'none' | 'scan' | 'manual' | 'edit';
 type InstallGuide = 'none' | 'chrome' | 'samsung' | 'safari' | 'edge' | 'firefox' | 'other';
+type KeycloudPackPart = string | number | Uint8Array | ArrayBuffer;
+
+const KEYCLOUD_HMAC_SUITE = 'KEYCLOUD-HMAC-V3';
+const KEYCLOUD_HMAC_ALGORITHM: OtpAlgorithm = 'SHA512';
+const KEYCLOUD_OTP_SCHEME = 'keycloud-otp:';
+const KEYCLOUD_OTP_HOST = 'totp';
 
 interface OtpAccount {
     id: string;
@@ -15,6 +22,7 @@ interface OtpAccount {
     digits: 6 | 8;
     period: number;
     algorithm: OtpAlgorithm;
+    hmacMode: OtpHmacMode;
     createdAt: number;
     updatedAt: number;
 }
@@ -26,6 +34,7 @@ interface OtpForm {
     digits: 6 | 8;
     period: number;
     algorithm: OtpAlgorithm;
+    hmacMode: OtpHmacMode;
     uri: string;
 }
 
@@ -37,8 +46,11 @@ export class Component implements OnInit, OnDestroy {
     public now = signal<number>(Date.now());
     public sheet = signal<SheetMode>('none');
     public sheetClosing = signal<boolean>(false);
+    public accountsLoading = signal<boolean>(true);
     public installGuide = signal<InstallGuide>('none');
     public refreshingCache = signal<boolean>(false);
+    public reorderMode = signal<boolean>(false);
+    public draggingAccountId = signal<string>('');
     public cameraActive = signal<boolean>(false);
     public cameraStatus = signal<string>('');
     public formError = signal<string>('');
@@ -50,6 +62,7 @@ export class Component implements OnInit, OnDestroy {
     public readonly digitOptions: Array<6 | 8> = [6, 8];
     public readonly periodOptions: number[] = [30, 60, 120, 180, 300];
     public readonly algorithmOptions: OtpAlgorithm[] = ['SHA1', 'SHA256', 'SHA512'];
+    public readonly hmacModeOptions: OtpHmacMode[] = ['standard', 'keycloud'];
 
     public form: OtpForm = this.defaultForm();
 
@@ -61,14 +74,24 @@ export class Component implements OnInit, OnDestroy {
     private scanCanvas?: HTMLCanvasElement;
     private secretCopyTimer?: number;
     private sheetCloseTimer?: number;
+    private longPressTimer?: number;
+    private pressedAccountId = '';
+    private pressedPointerId: number | null = null;
+    private reorderStartX = 0;
+    private reorderStartY = 0;
 
     constructor(public service: Service) { }
 
     public async ngOnInit() {
         await this.service.init();
         this.detectInstallGuide();
+        this.accountsLoading.set(true);
+        await this.service.render();
+        await this.service.sleep(0);
         this.loadAccounts();
-        await this.refreshCodes();
+        await this.refreshCodes(false);
+        this.accountsLoading.set(false);
+        await this.service.render();
 
         this.timer = window.setInterval(async () => {
             this.now.set(Date.now());
@@ -81,6 +104,7 @@ export class Component implements OnInit, OnDestroy {
         if (this.timer) window.clearInterval(this.timer);
         if (this.secretCopyTimer) window.clearTimeout(this.secretCopyTimer);
         if (this.sheetCloseTimer) window.clearTimeout(this.sheetCloseTimer);
+        this.clearReorderInteraction(false);
         this.stopScanner();
     }
 
@@ -157,14 +181,29 @@ export class Component implements OnInit, OnDestroy {
         if (!('serviceWorker' in navigator)) return;
 
         try {
-            const registration = await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000))
-            ]);
-            const worker = registration?.active || navigator.serviceWorker.controller;
+            const registration = await this.serviceWorkerRegistration();
+            const worker = navigator.serviceWorker.controller || registration?.active;
             if (worker) await this.postServiceWorkerRefresh(worker);
-            await registration?.update();
+            if (registration) {
+                await Promise.race([
+                    registration.update().catch(() => undefined),
+                    new Promise<void>((resolve) => window.setTimeout(() => resolve(), 2500))
+                ]);
+            }
         } catch (error) { }
+    }
+
+    private async serviceWorkerRegistration() {
+        const registration = await Promise.race([
+            navigator.serviceWorker.getRegistration(),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1500))
+        ]);
+        if (registration) return registration;
+
+        return Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500))
+        ]);
     }
 
     private postServiceWorkerRefresh(worker: ServiceWorker) {
@@ -267,7 +306,101 @@ export class Component implements OnInit, OnDestroy {
     }
 
     public algorithmLabel(account: OtpAccount) {
+        if (account.hmacMode === 'keycloud') return KEYCLOUD_HMAC_SUITE;
         return account.algorithm.replace('SHA', 'SHA-');
+    }
+
+    public hmacModeLabel(value: OtpHmacMode) {
+        return value === 'keycloud' ? 'KeyCloud V3' : '표준';
+    }
+
+    public accountTrackBy(index: number, account: OtpAccount) {
+        return account.id;
+    }
+
+    public accountCardClass(account: OtpAccount) {
+        if (!this.reorderMode()) return '';
+        const dragging = this.draggingAccountId() === account.id;
+        return dragging ? 'otp-card-wiggle otp-card-dragging' : 'otp-card-wiggle';
+    }
+
+    public onAccountPointerDown(account: OtpAccount, event: PointerEvent) {
+        const target = event.target as Element | null;
+        if (target?.closest('button, a, input, textarea, select')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (this.sheet() !== 'none' || this.sheetClosing()) return;
+
+        this.clearReorderInteraction(false);
+        this.pressedAccountId = account.id;
+        this.pressedPointerId = event.pointerId;
+        this.reorderStartX = event.clientX;
+        this.reorderStartY = event.clientY;
+
+        document.addEventListener('pointermove', this.handleReorderPointerMove, { passive: false });
+        document.addEventListener('pointerup', this.handleReorderPointerEnd);
+        document.addEventListener('pointercancel', this.handleReorderPointerEnd);
+
+        this.longPressTimer = window.setTimeout(async () => {
+            if (!this.pressedAccountId) return;
+            this.reorderMode.set(true);
+            this.draggingAccountId.set(this.pressedAccountId);
+            await this.service.render();
+        }, 420);
+    }
+
+    private handleReorderPointerMove = (event: PointerEvent) => {
+        if (this.pressedPointerId !== event.pointerId) return;
+
+        if (!this.reorderMode()) {
+            const distance = Math.hypot(event.clientX - this.reorderStartX, event.clientY - this.reorderStartY);
+            if (distance > 10) this.clearReorderInteraction(false);
+            return;
+        }
+
+        event.preventDefault();
+        const target = document.elementFromPoint(event.clientX, event.clientY);
+        const card = target?.closest('[data-account-id]');
+        const overId = card?.getAttribute('data-account-id') || '';
+        const draggingId = this.draggingAccountId();
+        if (!overId || !draggingId || overId === draggingId) return;
+
+        this.moveAccountBefore(draggingId, overId);
+    };
+
+    private handleReorderPointerEnd = async (event: PointerEvent) => {
+        if (this.pressedPointerId !== event.pointerId) return;
+        const shouldPersist = this.reorderMode();
+        this.clearReorderInteraction(shouldPersist);
+        await this.service.render();
+    };
+
+    private moveAccountBefore(draggingId: string, overId: string) {
+        const current = [...this.accounts()];
+        const fromIndex = current.findIndex((item) => item.id === draggingId);
+        const toIndex = current.findIndex((item) => item.id === overId);
+        if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+
+        const [dragging] = current.splice(fromIndex, 1);
+        current.splice(toIndex, 0, dragging);
+        this.accounts.set(current);
+        void this.service.render();
+    }
+
+    private clearReorderInteraction(persist: boolean) {
+        if (this.longPressTimer) {
+            window.clearTimeout(this.longPressTimer);
+            this.longPressTimer = undefined;
+        }
+
+        document.removeEventListener('pointermove', this.handleReorderPointerMove);
+        document.removeEventListener('pointerup', this.handleReorderPointerEnd);
+        document.removeEventListener('pointercancel', this.handleReorderPointerEnd);
+
+        if (persist) this.persistAccounts();
+        this.reorderMode.set(false);
+        this.draggingAccountId.set('');
+        this.pressedAccountId = '';
+        this.pressedPointerId = null;
     }
 
     public async openScanner() {
@@ -302,6 +435,7 @@ export class Component implements OnInit, OnDestroy {
             digits: account.digits,
             period: account.period,
             algorithm: account.algorithm,
+            hmacMode: account.hmacMode,
             uri: ''
         };
         this.editingId.set(account.id);
@@ -341,7 +475,20 @@ export class Component implements OnInit, OnDestroy {
         await this.service.render();
     }
 
+    public async setHmacMode(value: OtpHmacMode) {
+        this.form.hmacMode = value;
+        if (value === 'keycloud') this.form.algorithm = KEYCLOUD_HMAC_ALGORITHM;
+        this.resetQrCode();
+        await this.service.render();
+    }
+
     public async setAlgorithm(value: OtpAlgorithm) {
+        if (this.form.hmacMode === 'keycloud') {
+            this.form.algorithm = KEYCLOUD_HMAC_ALGORITHM;
+            this.resetQrCode();
+            await this.service.render();
+            return;
+        }
         this.form.algorithm = value;
         this.resetQrCode();
         await this.service.render();
@@ -357,7 +504,8 @@ export class Component implements OnInit, OnDestroy {
                 secret: parsed.secret,
                 digits: parsed.digits,
                 period: parsed.period,
-                algorithm: parsed.algorithm
+                algorithm: parsed.algorithm,
+                hmacMode: parsed.hmacMode
             };
             this.formError.set('');
         } catch (error) {
@@ -582,7 +730,10 @@ export class Component implements OnInit, OnDestroy {
         const secret = this.normalizeSecret(this.form.secret);
         const digits = this.form.digits === 8 ? 8 : 6;
         const period = this.normalizePeriod(this.form.period);
-        const algorithm = this.normalizeAlgorithm(this.form.algorithm);
+        const hmacMode = this.normalizeHmacMode(this.form.hmacMode);
+        const algorithm = hmacMode === 'keycloud'
+            ? KEYCLOUD_HMAC_ALGORITHM
+            : this.normalizeAlgorithm(this.form.algorithm);
 
         if (!issuer && !label) throw new Error('이름을 입력해주세요.');
         this.decodeBase32(secret);
@@ -595,6 +746,7 @@ export class Component implements OnInit, OnDestroy {
             digits,
             period,
             algorithm,
+            hmacMode,
             createdAt: Date.now(),
             updatedAt: Date.now()
         };
@@ -604,6 +756,10 @@ export class Component implements OnInit, OnDestroy {
         try {
             const secret = this.normalizeSecret(item.secret || '');
             this.decodeBase32(secret);
+            const hmacMode = this.normalizeHmacMode(item.hmacMode || item.hmac_mode || item.mode || item.hmac || item.algorithm);
+            const algorithm = hmacMode === 'keycloud'
+                ? KEYCLOUD_HMAC_ALGORITHM
+                : this.normalizeAlgorithm(item.algorithm);
             return {
                 id: String(item.id || this.createId()),
                 issuer: String(item.issuer || '').trim(),
@@ -611,7 +767,8 @@ export class Component implements OnInit, OnDestroy {
                 secret,
                 digits: Number(item.digits) === 8 ? 8 : 6,
                 period: this.normalizePeriod(item.period),
-                algorithm: this.normalizeAlgorithm(item.algorithm),
+                algorithm,
+                hmacMode,
                 createdAt: Number(item.createdAt || Date.now()),
                 updatedAt: Number(item.updatedAt || Date.now())
             };
@@ -625,7 +782,13 @@ export class Component implements OnInit, OnDestroy {
         if (!value) throw new Error('OTP URI를 입력해주세요.');
 
         const url = new URL(value);
-        if (url.protocol !== 'otpauth:' || url.hostname.toLowerCase() !== 'totp') {
+        const protocol = url.protocol.toLowerCase();
+        const isStandardOtp = protocol === 'otpauth:';
+        const isKeycloudOtp = protocol === KEYCLOUD_OTP_SCHEME;
+        if (!isStandardOtp && !isKeycloudOtp) {
+            throw new Error('TOTP QR만 지원합니다.');
+        }
+        if (url.hostname.toLowerCase() !== KEYCLOUD_OTP_HOST) {
             throw new Error('TOTP QR만 지원합니다.');
         }
 
@@ -642,13 +805,23 @@ export class Component implements OnInit, OnDestroy {
             label = parts.join(':').trim();
         }
 
+        const hmacMode = this.normalizeHmacMode(
+            url.searchParams.get('mode') ||
+            url.searchParams.get('hmac') ||
+            (isKeycloudOtp ? 'keycloud' : 'standard')
+        );
+        const algorithm = hmacMode === 'keycloud'
+            ? KEYCLOUD_HMAC_ALGORITHM
+            : this.normalizeAlgorithm(url.searchParams.get('algorithm'));
+
         return {
             issuer,
             label: label || issuer || 'OTP',
             secret,
             digits: this.normalizeDigits(url.searchParams.get('digits')),
             period: this.normalizePeriod(url.searchParams.get('period')),
-            algorithm: this.normalizeAlgorithm(url.searchParams.get('algorithm'))
+            algorithm,
+            hmacMode
         };
     }
 
@@ -662,13 +835,25 @@ export class Component implements OnInit, OnDestroy {
         const params = new URLSearchParams();
         params.set('secret', account.secret);
         if (issuer) params.set('issuer', issuer);
-        params.set('algorithm', account.algorithm);
         params.set('digits', String(account.digits));
         params.set('period', String(account.period));
+
+        if (account.hmacMode === 'keycloud') {
+            params.set('algorithm', KEYCLOUD_HMAC_ALGORITHM);
+            params.set('hmac', KEYCLOUD_HMAC_SUITE);
+            params.set('mode', 'keycloud');
+            params.set('compat', 'dedicated');
+            params.set('v', '1');
+            return `keycloud-otp://totp/${encodedLabel}?${params.toString()}`;
+        }
+
+        params.set('algorithm', account.algorithm);
         return `otpauth://totp/${encodedLabel}?${params.toString()}`;
     }
 
     private async generateTotp(account: OtpAccount) {
+        if (account.hmacMode === 'keycloud') return this.generateKeycloudTotp(account);
+
         const key = this.decodeBase32(account.secret);
         const counter = Math.floor(Date.now() / 1000 / account.period);
         const buffer = new ArrayBuffer(8);
@@ -690,6 +875,153 @@ export class Component implements OnInit, OnDestroy {
             | ((signature[offset + 2] & 0xff) << 8)
             | (signature[offset + 3] & 0xff);
         return String(binary % Math.pow(10, account.digits)).padStart(account.digits, '0');
+    }
+
+    private async generateKeycloudTotp(account: OtpAccount) {
+        const counter = Math.floor(Date.now() / 1000 / account.period);
+        return this.keycloudHotpCode(account.secret, counter, account);
+    }
+
+    private async keycloudHotpCode(secret: string, counter: number, account: OtpAccount) {
+        const digits = account.digits === 8 ? 8 : 6;
+        const key = this.decodeBase32(secret);
+        if (!key.length) throw new Error('OTP secret이 비어 있습니다.');
+
+        const counterBytes = this.counterBytes(counter);
+        const context = this.keycloudSpecContext(account);
+        const authKey = await this.keycloudDeriveKey(key, account);
+        const message = this.keycloudPack('otp', context, counterBytes);
+        const digest = await this.keycloudHmacDigest(authKey, message, KEYCLOUD_HMAC_ALGORITHM);
+        return this.keycloudUnbiasedDecimalCode(digest, digits, authKey, message);
+    }
+
+    private keycloudSpecContext(account: OtpAccount) {
+        return this.keycloudPack(
+            'totp',
+            account.digits === 8 ? 8 : 6,
+            this.normalizePeriod(account.period),
+            KEYCLOUD_HMAC_ALGORITHM
+        );
+    }
+
+    private async keycloudDeriveKey(secretBytes: Uint8Array, account: OtpAccount) {
+        const context = this.keycloudSpecContext(account);
+        const salt = this.keycloudPack('salt', context);
+        const extracted = await this.keycloudHmacDigest(salt, secretBytes, KEYCLOUD_HMAC_ALGORITHM);
+        return this.keycloudHmacDigest(
+            extracted,
+            this.keycloudPack('auth-key', context),
+            KEYCLOUD_HMAC_ALGORITHM
+        );
+    }
+
+    private async keycloudUnbiasedDecimalCode(
+        digest: Uint8Array,
+        digits: 6 | 8,
+        authKey?: Uint8Array,
+        message?: Uint8Array
+    ) {
+        const modulus = 10n ** BigInt(digits);
+        const chunkBytes = 8;
+        const chunkSpace = 1n << BigInt(chunkBytes * 8);
+        const limit = chunkSpace - (chunkSpace % modulus);
+        let material = digest;
+
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+            for (let offset = 0; offset <= material.length - chunkBytes; offset += chunkBytes) {
+                const candidate = this.readUint64(material, offset);
+                if (candidate < limit) {
+                    return String(candidate % modulus).padStart(digits, '0');
+                }
+            }
+
+            if (!authKey || !message) break;
+            material = await this.keycloudHmacDigest(
+                authKey,
+                this.keycloudPack('otp-retry', attempt + 1, message),
+                KEYCLOUD_HMAC_ALGORITHM
+            );
+        }
+
+        throw new Error('KeyCloud OTP code 생성에 실패했습니다.');
+    }
+
+    private async keycloudHmacDigest(key: KeycloudPackPart, message: KeycloudPackPart, algorithm: OtpAlgorithm) {
+        const keyBytes = this.bytesFrom(key);
+        const messageBytes = this.bytesFrom(message);
+        const cryptoKey = await window.crypto.subtle.importKey(
+            'raw',
+            this.arrayBufferFrom(keyBytes),
+            { name: 'HMAC', hash: { name: this.cryptoHashName(algorithm) } },
+            false,
+            ['sign']
+        );
+        return new Uint8Array(await window.crypto.subtle.sign('HMAC', cryptoKey, this.arrayBufferFrom(messageBytes)));
+    }
+
+    private keycloudPack(...parts: KeycloudPackPart[]) {
+        const chunks: Uint8Array[] = [this.asciiBytes(KEYCLOUD_HMAC_SUITE)];
+        for (const part of parts) {
+            const value = this.packPartBytes(part);
+            const length = new Uint8Array(2);
+            new DataView(length.buffer).setUint16(0, value.length, false);
+            chunks.push(length, value);
+        }
+        return this.concatBytes(chunks);
+    }
+
+    private packPartBytes(part: KeycloudPackPart) {
+        if (typeof part === 'number') return this.asciiBytes(String(part));
+        if (typeof part === 'string') return new TextEncoder().encode(part || '');
+        return this.bytesFrom(part);
+    }
+
+    private bytesFrom(value: KeycloudPackPart) {
+        if (typeof value === 'number') return this.asciiBytes(String(value));
+        if (typeof value === 'string') return new TextEncoder().encode(value);
+        if (value instanceof Uint8Array) return value;
+        return new Uint8Array(value);
+    }
+
+    private arrayBufferFrom(bytes: Uint8Array) {
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        return buffer;
+    }
+
+    private asciiBytes(value: string) {
+        const bytes = new Uint8Array(value.length);
+        for (let index = 0; index < value.length; index += 1) {
+            bytes[index] = value.charCodeAt(index) & 0xff;
+        }
+        return bytes;
+    }
+
+    private concatBytes(chunks: Uint8Array[]) {
+        const size = chunks.reduce((total, chunk) => total + chunk.length, 0);
+        const result = new Uint8Array(size);
+        let offset = 0;
+        for (const chunk of chunks) {
+            result.set(chunk, offset);
+            offset += chunk.length;
+        }
+        return result;
+    }
+
+    private counterBytes(counter: number) {
+        const buffer = new ArrayBuffer(8);
+        const view = new DataView(buffer);
+        view.setUint32(0, Math.floor(counter / 0x100000000));
+        view.setUint32(4, counter >>> 0);
+        return new Uint8Array(buffer);
+    }
+
+    private readUint64(bytes: Uint8Array, offset: number) {
+        let value = 0n;
+        for (let index = 0; index < 8; index += 1) {
+            value = (value << 8n) + BigInt(bytes[offset + index]);
+        }
+        return value;
     }
 
     private decodeBase32(value: string) {
@@ -732,6 +1064,22 @@ export class Component implements OnInit, OnDestroy {
         return 'SHA1';
     }
 
+    private normalizeHmacMode(value: any): OtpHmacMode {
+        const raw = String(value || '').trim();
+        if (!raw) return 'standard';
+
+        const mode = raw.replace(/_/g, '-').toLowerCase();
+        if (
+            mode === 'keycloud' ||
+            mode === 'custom' ||
+            mode === 'keycloud-hmac' ||
+            mode === KEYCLOUD_HMAC_SUITE.toLowerCase()
+        ) {
+            return 'keycloud';
+        }
+        return 'standard';
+    }
+
     private cryptoHashName(algorithm: OtpAlgorithm) {
         if (algorithm === 'SHA256') return 'SHA-256';
         if (algorithm === 'SHA512') return 'SHA-512';
@@ -746,6 +1094,7 @@ export class Component implements OnInit, OnDestroy {
             digits: 6,
             period: 30,
             algorithm: 'SHA1',
+            hmacMode: 'standard',
             uri: ''
         };
     }
